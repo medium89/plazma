@@ -1,0 +1,45 @@
+name: plazma
+services:
+  db:
+    image: mysql:8.4
+    environment:
+      MYSQL_DATABASE: plazma
+      MYSQL_USER: plazma
+      MYSQL_PASSWORD: ${PLAZMA_DB_PASSWORD:-plazma_local_demo}
+      MYSQL_ROOT_PASSWORD: ${PLAZMA_DB_ROOT_PASSWORD:-plazma_local_root_demo}
+    volumes:
+      - plazma-db:/var/lib/mysql
+      - ./database:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 --silent"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  api:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    environment:
+      DB_HOST: db
+      DB_NAME: plazma
+      DB_USER: plazma
+      DB_PASSWORD: ${PLAZMA_DB_PASSWORD:-plazma_local_demo}
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${PLAZMA_API_PORT:-8093}:8000"
+    healthcheck:
+      test: ["CMD", "php", "-r", "exit(@file_get_contents('http://127.0.0.1:8000/api/health') === false ? 1 : 0);"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+  frontend:
+    build: .
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${PLAZMA_PORT:-3002}:3000"
+volumes:
+  plazma-db:

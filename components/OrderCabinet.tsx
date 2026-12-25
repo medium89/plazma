@@ -33,13 +33,15 @@ function PositionTable({items}: {items: DisplayItem[]}) {
     <div className="desktop-table">
       <table>
         <caption className="sr-only">Сравнение исходных позиций и предложенных товаров</caption>
-        <colgroup><col className="col-index"/><col className="col-client"/><col className="col-supplier"/><col className="col-qty"/><col className="col-price"/><col className="col-total"/><col className="col-shipping"/></colgroup>
-        <thead><tr><th scope="col">№</th><th scope="col">В заявке</th><th scope="col">Предложенный товар</th><th scope="col" className="numeric">Кол-во</th><th scope="col" className="numeric">Цена</th><th scope="col" className="numeric">Сумма</th><th scope="col">Отгрузка</th></tr></thead>
+        <colgroup><col className="col-index"/><col className="col-match"/><col className="col-qty"/><col className="col-price"/><col className="col-total"/><col className="col-shipping"/></colgroup>
+        <thead><tr><th scope="col">№</th><th scope="col">В заявке / предложение</th><th scope="col" className="numeric">Кол-во</th><th scope="col" className="numeric">Цена</th><th scope="col" className="numeric">Сумма</th><th scope="col">Отгрузка</th></tr></thead>
         <tbody>
           {items.map(item => <tr key={item.id} className={item.status === "pending" ? "pending-row" : item.status === "excluded" ? "excluded-row" : ""}>
             <td className="row-index">{String(item.id).padStart(2, "0")}</td>
-            <th scope="row" className="client-name">{item.clientName}</th>
-            <td><Supplier item={item}/></td>
+            <th scope="row" className="match-cell">
+              <span className="client-name"><span className="sr-only">В заявке: </span>{item.clientName}</span>
+              <div className="match-line"><span className="match-arrow" aria-hidden="true">↳</span><div><span className="sr-only">Предложение: </span><Supplier item={item}/></div></div>
+            </th>
             <td className="numeric nowrap">{item.quantity} {item.unit}</td>
             <td className="numeric"><PriceCell item={item}/></td>
             <td className="numeric"><PriceCell item={item} total/></td>
@@ -133,31 +135,34 @@ export default function OrderCabinet({initialOrder}: {initialOrder: Order}) {
       </div>
       <div className="layout">
         <section className="status-panel panel" aria-labelledby="process-title">
-          <div className="section-title"><h2 id="process-title">Ход заявки</h2><span className="processing-tag"><span className="status-dot"/>{view.title}</span></div>
+          <h2 id="process-title">Обработка заявки</h2>
           <ol className="stepper" aria-label="Этапы обработки заявки">
             {stages.map((stage, index) => {
               const complete = index < view.stage || view.stage === 3 && index === 3;
               const active = index === view.stage;
               return <li key={stage} className={"step " + (complete ? "complete " : "") + (active ? "current" : "")} aria-current={active ? "step" : undefined}>
-                <span className="step-marker">{complete ? <Icon name="check" size={17}/> : index + 1}</span><span className="step-label">{stage}</span>
-                <span className="step-note">{complete ? "Завершён" : active ? "Сейчас" : "Далее"}</span>
+                <span className="step-marker">{complete ? <Icon name="check" size={15}/> : index + 1}</span>
+                <span className="step-label">{stage}<span className="sr-only"> — {complete ? "завершён" : active ? "текущий этап" : "предстоящий этап"}</span></span>
               </li>;
             })}
           </ol>
           <div className="status-body" aria-live="polite">
-            <div className="status-copy"><p>{view.description}</p></div>
             <div className="progress-info">
               <div className="progress-label"><span>Подобрано</span><strong>{view.matchedCount} из {view.totalCount}</strong></div>
-              <progress max={view.totalCount} value={view.matchedCount} aria-label="Количество подобранных позиций"/>
+              <div className="position-meter" role="img" aria-label={`Подобрано ${view.matchedCount} из ${view.totalCount}`}>
+                {view.items.map(item => <span key={item.id} className={"meter-tile " + item.status} title={`Позиция ${item.id}: ${item.status === "matched" ? "подобрана" : item.status === "excluded" ? "исключена" : "ожидает подбора"}`}/>)}
+              </div>
               {view.excludedCount > 0 && <span className="field-label">{view.excludedCount} позиция исключена</span>}
             </div>
           </div>
-          <div className="next-action"><Icon name="arrow" size={17}/><div><strong>Что дальше</strong><p>{view.next}</p></div></div>
+          <div className="next-action" aria-live="polite">
+            <h3>{view.title}</h3><p>{view.description}</p><p className="next-instruction">{view.next}</p>
+          </div>
         </section>
 
         <section className="positions-panel panel" aria-labelledby="positions-title">
           <div className="positions-head">
-            <div><h2 id="positions-title">Товарные позиции <span className="title-count">{view.totalCount}</span></h2><p>Сопоставление вашей заявки с предложением поставщика</p></div>
+            <h2 id="positions-title">Товарные позиции <span className="title-count">{view.totalCount}</span></h2>
             <div className="filters" aria-label="Фильтр позиций">
               {filters.map(option => <button key={option.id} type="button" className={filter === option.id ? "filter active" : "filter"} aria-pressed={filter === option.id} onClick={() => setFilter(option.id)}>{option.label}<span>{option.count}</span></button>)}
             </div>
@@ -168,14 +173,13 @@ export default function OrderCabinet({initialOrder}: {initialOrder: Order}) {
 
         <aside className="order-sidebar" aria-label="Стоимость, счёт и реквизиты">
           <section className="summary panel">
-            <h2>Стоимость заявки</h2>
-            <div className="total-label">{view.pendingCount ? "Предварительный итог" : "Итого по предложению"}</div>
+            <h2 className="total-label">{view.pendingCount ? "Предварительный итог" : "Итого по предложению"}</h2>
             <div className="total-amount" aria-live="polite">{view.matchedCount ? money(view.totalKopecks) : "—"}</div>
-            <p className="total-count">{view.matchedCount} из {view.totalCount} позиций оценены</p>
+
             <div className={"sum-note " + (view.pendingCount ? "notice-pending" : "")}>{overviewText}</div>
             <div className="payment-row"><span>Оплата</span><span className={"payment-tag " + (view.payment === "paid" ? "is-paid" : "")}><span className="status-dot"/>{paymentText}</span></div>
             {view.action === "confirm" && <button className="button primary" onClick={() => changeScenario("confirmed")}>Согласовать предложение <Icon name="arrow" size={17}/></button>}
-            <div className="invoice-info"><Icon name="document" size={20}/><div><strong>{view.invoiceAvailable ? "Счёт " + order.invoice.number : "Счёт ещё не сформирован"}</strong>{view.invoiceAvailable && <span>PDF · учебный документ</span>}</div></div>
+            <div className="invoice-info"><div><strong>{view.invoiceAvailable ? "Счёт " + order.invoice.number : "Счёт ещё не сформирован"}</strong>{view.invoiceAvailable && <span>PDF</span>}</div></div>
             {view.invoiceAvailable
               ? <a className={"button " + (view.action === "confirm" ? "secondary" : "primary")} href={invoiceHref} download={order.invoice.filename}><Icon name="download" size={19}/> Скачать счёт</a>
               : <button className="button secondary" disabled><Icon name="download" size={19}/> Счёт пока недоступен</button>}
@@ -194,7 +198,6 @@ export default function OrderCabinet({initialOrder}: {initialOrder: Order}) {
           </section>
         </aside>
       </div>
-      <footer className="page-footer"><span>PLAZMA · Учебный прототип</span><span>Заявка № {order.number}</span></footer>
     </main>
   </div>;
 }
